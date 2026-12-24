@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Para ti, Sarita</title>
+  <style>
+    :root {
+      --bg-top: #1c070c;
+      --bg-bottom: #47111d;
+      --gold: #f3cf7a;
+      --ivory: #fff8ee;
+      --card: rgba(28, 7, 12, 0.88);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--ivory);
+      background: radial-gradient(circle at top, var(--bg-bottom), var(--bg-top));
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    canvas#snow {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .controls {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 4;
+      display: flex;
+      gap: 8px;
+    }
+    .controls button {
+      background: rgba(28, 7, 12, 0.85);
+      color: var(--gold);
+      border: 1px solid rgba(243, 207, 122, 0.5);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .screen {
+      position: relative;
+      z-index: 2;
+      width: min(560px, 100%);
+      background: var(--card);
+      border: 1px solid rgba(243, 207, 122, 0.45);
+      border-radius: 24px;
+      padding: 38px 28px;
+      text-align: center;
+      box-shadow: 0 26px 65px rgba(0, 0, 0, 0.55);
+    }
+    .hidden { display: none; }
+    .seal {
+      display: inline-grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f6dc9b, #c59036);
+      color: #2b0910;
+      font-size: 1.4rem;
+    }
+    h1 {
+      color: var(--gold);
+      font-size: clamp(1.9rem, 5vw, 2.7rem);
+      font-weight: normal;
+      margin-bottom: 14px;
+    }
+    p {
+      line-height: 1.8;
+      font-size: clamp(1rem, 2.6vw, 1.16rem);
+      margin-bottom: 22px;
+    }
+    .btn-open {
+      background: linear-gradient(135deg, #f6dc9b, #c59036);
+      color: #2b0910;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 26px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .closing {
+      color: var(--gold);
+      font-style: italic;
+      margin-top: 8px;
+      margin-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow"></canvas>
+
+  <div class="controls">
+    <button id="togglePlay" type="button">Pausar</button>
+    <button id="toggleMute" type="button">Silenciar</button>
+  </div>
+
+  <section id="cover" class="screen">
+    <div class="seal" aria-hidden="true">♥</div>
+    <h1>Para ti, Sarita</h1>
+    <p>Preparé esta tarjeta navideña pensando únicamente en ti.</p>
+    <button id="openBtn" class="btn-open" type="button">Abrir tarjeta y escuchar música</button>
+  </section>
+
+  <article id="card" class="screen hidden">
+    <div class="seal" aria-hidden="true">♥</div>
+    <h1>Feliz Navidad, Sarita</h1>
+    <p>
+      Gracias por iluminar mis días, por tu ternura y por la forma tan especial que tienes
+      de hacerme sentir amado. Que esta Navidad te abrace con la misma paz que tú me das.
+      Te amo muchísimo.
+    </p>
+    <p class="closing">Con todo mi amor, hoy y siempre.</p>
+  </article>
+
+  <audio id="bgAudio" src="blanca-navidad.mp3" loop preload="auto"></audio>
+
+  <script>
+    const cover = document.getElementById("cover");
+    const card = document.getElementById("card");
+    const openBtn = document.getElementById("openBtn");
+    const togglePlay = document.getElementById("togglePlay");
+    const toggleMute = document.getElementById("toggleMute");
+    const audio = document.getElementById("bgAudio");
+
+    let audioCtx = null;
+    let fallbackTimer = null;
+    let isMuted = false;
+    let isPlaying = false;
+    let usingFallback = false;
+
+    const whiteChristmasNotes = [
+      [392.0, 0.75], [440.0, 0.25], [493.88, 1.0], [440.0, 0.5], [392.0, 0.5],
+      [329.63, 1.5], [392.0, 0.5], [440.0, 0.5], [493.88, 0.5], [523.25, 1.5]
+    ];
+
+    function startFallback() {
+      usingFallback = true;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      let i = 0;
+      const step = () => {
+        if (!isPlaying || !usingFallback) return;
+        const [freq, beats] = whiteChristmasNotes[i % whiteChristmasNotes.length];
+        const dur = beats * 0.55;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        const vol = isMuted ? 0.0001 : 0.04;
+        gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(vol, audioCtx.currentTime + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur + 0.02);
+        i++;
+        fallbackTimer = setTimeout(step, dur * 1000);
+      };
+      step();
+    }
+
+    async function playMusic() {
+      isPlaying = true;
+      togglePlay.textContent = "Pausar";
+      try {
+        audio.muted = isMuted;
+        audio.volume = 0.7;
+        await audio.play();
+        usingFallback = false;
+      } catch {
+        startFallback();
+      }
+    }
+
+    function pauseMusic() {
+      isPlaying = false;
+      togglePlay.textContent = "Reproducir";
+      audio.pause();
+      clearTimeout(fallbackTimer);
+    }
+
+    openBtn.addEventListener("click", () => {
+      cover.classList.add("hidden");
+      card.classList.remove("hidden");
+      playMusic();
+    });
+
+    togglePlay.addEventListener("click", () => {
+      if (isPlaying) pauseMusic();
+      else playMusic();
+    });
+
+    toggleMute.addEventListener("click", () => {
+      isMuted = !isMuted;
+      audio.muted = isMuted;
+      toggleMute.textContent = isMuted ? "Activar sonido" : "Silenciar";
+    });
+
+    const canvas = document.getElementById("snow");
+    const ctx = canvas.getContext("2d");
+    let particles = [];
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      particles = Array.from({ length: Math.min(110, Math.floor(canvas.width / 12)) }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: 1 + Math.random() * 2.4,
+        s: 0.5 + Math.random() * 1.2,
+        d: (Math.random() - 0.5) * 0.5,
+        gold: Math.random() < 0.25
+      }));
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    (function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of particles) {
+        ctx.fillStyle = p.gold ? "rgba(243, 207, 122, 0.85)" : "rgba(255, 248, 238, 0.85)";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        p.y += p.s;
+        p.x += p.d;
+        if (p.y > canvas.height) { p.y = -6; p.x = Math.random() * canvas.width; }
+      }
+      requestAnimationFrame(draw);
+    })();
+  </script>
+</body>
+</html>
